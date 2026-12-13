@@ -948,6 +948,8 @@ tbody tr:hover { background: var(--color-surface-2); }
      sheet is lower and the hint has room above it. */
   .v3d-hint { display: none; }
   .v3d[data-inside] .v3d-hint { display: block; left: 1rem; max-width: calc(100% - 2rem); bottom: calc(40% + 0.8rem); }
+  /* The frame note is not a hint: it stays, under the tools row. */
+  .v3d[data-frame] .v3d-hint { display: block; left: 1rem; max-width: calc(100% - 2rem); top: 6.2rem; bottom: auto; }
   .v3d[data-inside] .v3d-panel { max-height: 40%; }
   /* The way out stays in reach however far the sheet is scrolled. */
   .v3d-back { position: sticky; top: 0; z-index: 1; }

@@ -68,10 +68,12 @@ function priceOverrides(catalog: Catalog): Record<string, PriceOverride> {
   return out
 }
 const LANG_KEY = 'ahc_lang_v1'
-const HOUSE_KEY = 'ahc_house_v7'
-// v7 made the 193.5 m² brick house the default. A house saved under v6 or
-// older is not opened any more: it is kept as the scenario below, so the
-// visitor sees the new default and can load the old house back in one click.
+const HOUSE_KEY = 'ahc_house_v8'
+// v7 made the 193.5 m² brick house the default, v8 the 13 × 14 m house. A
+// house saved under an older key is not opened any more: it is kept as the
+// scenario below, so the visitor sees the new default and can load the old
+// house back in one click.
+const HOUSE_V7_KEY = 'ahc_house_v7'
 const HOUSE_V6_KEY = 'ahc_house_v6'
 const OLD_HOUSE_SCENARIO = 'Прежний дом'
 // Saves under older keys are carried over, newest first:
@@ -157,7 +159,7 @@ function keepOldHouse(house: HouseParams) {
 
 function loadHouse(): HouseParams {
   try {
-    const key = [HOUSE_KEY, HOUSE_V6_KEY, HOUSE_V5_KEY, HOUSE_V4_KEY].find((k) => localStorage.getItem(k) != null)
+    const key = [HOUSE_KEY, HOUSE_V7_KEY, HOUSE_V6_KEY, HOUSE_V5_KEY, HOUSE_V4_KEY].find((k) => localStorage.getItem(k) != null)
     const raw = key && localStorage.getItem(key)
     if (!raw) return { ...DEFAULT_HOUSE, eng: { ...DEFAULT_HOUSE.eng } }
     const saved = JSON.parse(raw) as Partial<HouseParams>

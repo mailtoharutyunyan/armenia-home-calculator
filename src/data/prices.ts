@@ -105,11 +105,16 @@ const Q = {
   facadeSystem: ['https://shinshin.am/construction-materials/dry-construction-mixes/frontal-mixtures/', 'https://shinshin.am/construction-materials/', 'https://domus.am/product/shen-facade-paint-f-10l-152kg'],
   psrc: ['https://psrc.am/content/electricity/connections1'],
   stone: ['https://www.list.am/en/item/20510608', 'https://www.list.am/en/item/21499931', 'https://www.list.am/en/item/21669983', 'https://newhome.am/gnacucak'],
+  // third pass, 13.12.2026
+  rebarDec: ['https://rmsgroup.am/rms-price.pdf', 'https://karakertsteel.am/en/price-rebar/', 'https://steel.gtbholdings.com/'],
+  permitFee: ['https://www.yerevan.am/hy/elders-decisions/458-n/', 'https://www.yerevan.am/uploads/media/default/0002/57/bbd0c53a0af2f85bf9807c40d765f17f3ae50e47.pdf'],
   // second market pass, 26.10.2026
   concreteOct: ['https://www.waelcon.am/', 'https://hska.am/hy', 'https://mmleader.am/betoni-artadrowtyown'],
   rebarOct: ['https://rmsgroup.am/product/poghpatya-amran-a-3-500c-12-mm', 'https://mikmetal.am/am/steel-bars-wire-rod', 'https://erkatproff.am/'],
   roofRolls: ['https://erkatproff.am/taniqi-jramekousacoum', 'https://shinshin.am/construction-materials/roofing-and-drainage/'],
   xps: ['https://shinshin.am/construction-materials/', 'https://erkatproff.am/'],
+  // Nairi Prof window calculator (13.12.2026): 28 000 ֏/m² single, ×1.35 double, ×1.7 triple
+  windowsTriple: ['https://nairiprof.am/'],
   windowsOct: ['https://flagma.am/en/evro-drner-farmplast-o1759155.html', 'https://www.list.am/en/item/21450362'],
   doorsOct: ['https://domus.am/category/exterior-doors', 'https://nortun.am/catalog/doors/Interior_doors/', 'https://domus.am/category/door-frames-and-casings', 'https://turn.am/en/service/mijsenyakayin-drneri-teghadrvoum-6126/detail'],
   floorsOct: ['https://domus.am/category/laminate-flooring', 'https://laminat.am/category/46', 'https://domus.am/category/porcelain-stonewares', 'https://domus.am/category/erespatman-salikner'],
@@ -146,6 +151,7 @@ const Q = {
 }
 // Prices read on 26.10.2026; quoted() stamps the 26.09.2026 check.
 const OCT = '26.10.2026'
+const DEC = '13.12.2026'
 
 type Band = { min: number; typical: number; max: number }
 
@@ -247,8 +253,9 @@ const items: PriceItem[] = [
   // --- Rebar (AMD/т) ---
   // RMS Group price list: A500C 12–32 mm 305 000, 8–10 mm 315 000 ֏/t; a house
   // is ~70% main bars and ~30% ties. Stalmetgroup 12 mm: 300.72 ֏/m ≈ 339 000.
-  { ...quoted('rebar_a500', 'Арматура А500С', 'Արմատուր А500С', 'т', { min: 305000, typical: 305000, max: 335000 }, 60000, Q.rebarOct,
-    'RMS Group: Ø12 — 305 000 ֏/т; Mikmetal и Karakert Steel 320 000–330 000 ֏/т с НДС; Erkat Proff 335 000 ֏/т'), verifiedAt: OCT },
+  // RMS Group's list of 13.12.2026 raised Ø12–32 from 305 000 to 325 000 ֏/t.
+  { ...quoted('rebar_a500', 'Арматура А500С', 'Արմատուր А500С', 'т', { min: 320000, typical: 325000, max: 335000 }, 60000, [...Q.rebarDec, ...Q.rebarOct],
+    'RMS Group, прайс 13.12.2026: A500C Ø12–32 — 325 000 ֏/т, Ø8–10 — 335 000 ֏/т; Karakert Steel и GTB Steel — 320 000 ֏/т; Erkat Proff — 335 000 ֏/т'), verifiedAt: DEC },
   { ...quoted('rebar_a400', 'Арматура А400 (A-III)', 'Արմատուր А400', 'т', { min: 300000, typical: 300000, max: 300000 }, 60000, Q.rebarOct,
     'Mikmetal: A400C в бухтах Ø8/10 — 300 000 ֏/т'), verifiedAt: OCT },
 
@@ -322,6 +329,11 @@ const items: PriceItem[] = [
   // FarmPlast (Flagma, 27.07.2026): windows from 25 000–35 000 ֏/m²
   { ...quoted('window_regular', 'Окно обычное (поворотно-откидное)', 'Պատուհան սովորական', 'м²', { min: 24000, typical: 32000, max: 40000 }, 8000, [...Q.windowsOct, ...Q.windows],
     'list.am: глухое 24 000, поворотно-откидное 32 000, распашное 40 000 ֏/м²; FarmPlast от 24 000 ֏/м² (18.10.2026); монтаж 8 000 ֏/м² не сверен'), verifiedAt: OCT },
+  // Triple glazing: Nairi Prof prices it ×1.7 of single and double ×1.35, so
+  // triple costs 1.26 × double. Applied to the double-glazing band above:
+  // 30 200 / 40 300 / 50 400 ֏/m²; Nairi Prof's own triple price is 47 600.
+  { ...quoted('window_triple', 'Окно ПВХ, тройной стеклопакет (панорамное)', 'Պատուհան ՊՎՔ, եռաշերտ ապակեփաթեթ (պանորամային)', 'м²', { min: 30200, typical: 40300, max: 50400 }, 8000, [...Q.windowsTriple, ...Q.windowsOct],
+    'Nairi Prof (13.12.2026): база 28 000 ֏/м², двойной ×1,35 = 37 800, тройной ×1,7 = 47 600 ֏/м²; тройной = 1,26 × двойной, применено к сверенной вилке двойного 24 000–40 000; монтаж 8 000 ֏/м² не сверен'), verifiedAt: DEC },
   item('window_vitrage', 'Окно витражное', 'Վիտրաժ պատուհան', 'м²', 90000, 12000, S.market),
   // Domus: steel entrance doors JW 49 900–73 400 ֏
   { ...quoted('door_exterior', 'Дверь входная', 'Մուտքի դուռ', 'шт', { min: 49900, typical: 49900, max: 73400 }, 10000, Q.doorsOct,
@@ -578,7 +590,26 @@ const items: PriceItem[] = [
     'sip.am: эскиз, архитектура и конструкции — 5 000 ֏/м²; Accurate Group: архитектурный проект от 2 500 ֏/м²; инженерные разделы (ОВ, ВК, ЭО) — отдельно'), verifiedAt: OCT },
   permit('permit_geology', 'Геологические изыскания', 'Երկրաբանական հետազոտ.', 'комплект', 150000),
   permit('permit_expertise', 'Экспертиза проекта', 'Փորձաքննություն', 'комплект', 25000),
-  permit('permit_fee', 'Разрешение на строительство', 'Շին. թույլտվություն', 'комплект', 70000),
+  // Yerevan local fee for 2026 (Council of Elders decision N 458-Ն, annex,
+  // point 1.1.a): a private house up to 300 m² pays 105 000 ֏ times the zone
+  // coefficient — 5.0 in zones 1–4, 4.0 in 5–8, 3.0 in 9–12. A larger house
+  // falls under point 1.2.a, 210 000 ֏ times the same coefficient; the
+  // quantities take that as two units. Typical is a 5–8 zone.
+  {
+    key: 'permit_fee',
+    labelRu: 'Разрешение на строительство (местная пошлина)',
+    labelHy: 'Շին. թույլտվություն (տեղական տուրք)',
+    unit: 'комплект',
+    materialMin: 315000,
+    materialTypical: 420000,
+    materialMax: 525000,
+    labor: 0,
+    provenance: 'official',
+    verifiedAt: DEC,
+    sourceUrls: Q.permitFee,
+    sources: ['yerevan.am'],
+    note: 'Ереван, 2026, решение Совета старейшин N 458-Ն, п. 1.1.а: дом до 300 м² — 105 000 ֏ × коэффициент зоны (зоны 1–4: 5.0, 5–8: 4.0, 9–12: 3.0); дом больше 300 м² — 210 000 ֏ × коэффициент (п. 1.2.а). Льготы — решение N 481-Ն. Точная сумма — калькулятор yerevan.am/hy/calculator',
+  },
   permit('permit_address', 'Присвоение адреса', 'Հասցեի տրամադրում', 'комплект', 15000),
   permit('permit_supervision', 'Технадзор (за м²)', 'Տեխ. հսկողություն (մ²)', 'м²', 1500),
 ]
@@ -637,6 +668,7 @@ const EN_LABELS: Record<string, string> = {
   screed: 'Floor screed',
   window_regular: 'Window (tilt-and-turn)',
   window_vitrage: 'Window (curtain wall)',
+  window_triple: 'Window (PVC, triple glazing, panoramic)',
   door_exterior: 'Entrance door',
   door_interior: 'Interior door',
   plaster: 'Plaster / putty / paint',
@@ -674,7 +706,7 @@ const EN_LABELS: Record<string, string> = {
   permit_design: 'Design (per m²)',
   permit_geology: 'Geological survey',
   permit_expertise: 'Design expertise',
-  permit_fee: 'Building permit',
+  permit_fee: 'Building permit (local fee)',
   permit_address: 'Address assignment',
   permit_supervision: 'Technical supervision (per m²)',
   floor_tile: 'Porcelain floor tile (bathrooms, kitchen, hall)',

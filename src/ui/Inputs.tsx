@@ -316,6 +316,10 @@ export function Inputs() {
             ? `Norm: ≥ ${Math.round(winMin)} m² (1/8 floor), ≤ ${Math.round(winMax)} m² (40% walls)`
             : `Норма: ≥ ${Math.round(winMin)} м² (1/8 пола), ≤ ${Math.round(winMax)} м² (40% стен)`}
         </p>
+        <label className="field" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <input type="checkbox" checked={!!house.tripleGlazing} onChange={(e) => set({ tripleGlazing: e.target.checked })} />
+          <span style={{ marginBottom: 0 }}>{t(lang, 'tripleGlazing')}</span>
+        </label>
         <label className="field">
           <span>{t(lang, 'vitrageShare')} · {Math.round(house.vitrageShare * 100)}%</span>
           <input

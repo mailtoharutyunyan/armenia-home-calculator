@@ -1,4 +1,4 @@
-// three.js scene of the default brick house.
+// three.js scene of a house of the 3D tab (models.ts says which).
 //
 // Kept apart from the React panel: the panel owns the buttons, this class owns
 // WebGL. It renders on demand (only while something moves), because the scene
@@ -13,19 +13,23 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { buildFloorPlan } from '../../engine/floorplan'
-import { DEFAULT_HOUSE } from '../../model/house'
 import { HAS_DIFFUSE, SURFACES, TEX_SIZE, type TexSet } from './surfaces'
-import { HERO, PLAN_DEPTH, type Shot } from './shots'
+import type { HouseModel } from './models'
+import type { Shot } from './shots'
 
 export type LightMode = 'day' | 'golden'
 export type FloorMode = '1' | '2' | 'all'
 
 const BASE = `${import.meta.env.BASE_URL}models/`
 
-// Model frame: metres, Y up, origin at the front-left corner of the house.
-// The house spans x 0…17.35 and z −10.84…0; the street is towards +z.
-const PLOT_CENTER = new THREE.Vector3(8.7, 0, -2.3)
+// Model frame: metres, Y up, origin at the front-left corner of the house,
+// the street towards +z (models.ts has each house's numbers).
 
 // Sun and sky for the two lighting presets. Directions point at the sun.
 const LIGHTS: Record<
@@ -37,6 +41,8 @@ const LIGHTS: Record<
     env: number
     exposure: number
     lamps: number
+    // Candela of the room lamps lit around the eye in an inside view.
+    rooms: number
     sky: [string, string, string]
   }
 > = {
@@ -48,6 +54,7 @@ const LIGHTS: Record<
     env: 0.55,
     exposure: 1.0,
     lamps: 0.15,
+    rooms: 4,
     sky: ['#3f74b4', '#8fb2d6', '#dfe5e6'],
   },
   // Low sun raking the facade from the left; the soffit downlights come on.
@@ -58,6 +65,7 @@ const LIGHTS: Record<
     env: 0.45,
     exposure: 0.95,
     lamps: 1,
+    rooms: 8,
     sky: ['#3d5283', '#c09a98', '#f6c58e'],
   },
 }
@@ -66,19 +74,19 @@ const LIGHTS: Record<
 // turned so that its bright patch sits where the sun light comes from.
 const HDRI_SUN_AZIMUTH = (604 / 1024 - 0.5) * Math.PI * 2
 
-// Groups of the glTF by storey (names come from build_brick.py). Pylon,
-// stair, curtains and ceiling lights run through both storeys and are cut by
-// clipping planes instead of being hidden.
-const FLOOR1 = /^(Bath|Doors|Ext|Facade|Floors|Furniture|Soft|Walls|Windows)_F1$|^Kitchen$|^Structure$|^Model_F1_/
-const FLOOR2 = /_F2$|^Model_F2_/
-
-// Heights of the cuts, metres: the ground-floor ceiling slab runs 3.63…3.83,
-// the upper ceiling 6.85…7.05, the low roof over the ground floor tops out at 3.97.
-const CUT = { underSlab1: 3.55, overRoof1: 3.98, slab1Bottom: 3.628, underSlab2: 6.8 }
 const NO_CUT = 1000
 
-// Height band of each storey for the highlight, floor slab to ceiling slab.
-const STOREY_BAND: Record<1 | 2, [number, number]> = { 1: [0.42, 3.86], 2: [3.86, 7.08] }
+// The structural frame of the 13 × 14 house: a group of its own in the glTF,
+// hidden until the frame view asks for it. In that view only the parts that
+// carry loads (slabs, stair) and the ground they stand on stay with it.
+const FRAME = /^Frame/
+const FRAME_KEEP = /^(Structure|Stair|Site)$/
+
+// Room lamps lit around the eye inside: a few nearest ones light a room and
+// its doorway; all forty would cost a shader loop each on every pixel.
+const ROOM_LAMPS = 4
+// About 2700 K, a warm LED bulb.
+const ROOM_LAMP_COLOR = 0xffc999
 
 const DEFAULT_FOV = 45
 const FLY_MS = 1400
@@ -119,6 +127,15 @@ export class HouseViewer {
   private shift = { x: 0, y: 0 }
   private baseFov = DEFAULT_FOV
   private lineMats: LineMaterial[] = []
+  // Post effects (ambient occlusion, lamp glow); null on phones.
+  private composer: EffectComposer | null = null
+  private marked = false
+  // Where the Blender scene had its room lamps, and the few lights that stand
+  // in for them while the camera is inside.
+  private lampSpots: THREE.Vector3[] = []
+  private roomLights: THREE.PointLight[] = []
+  private frameOn = false
+  private frameParts: THREE.Object3D[] = []
   private resizeObs: ResizeObserver
   private disposed = false
 
@@ -126,6 +143,7 @@ export class HouseViewer {
     private host: HTMLElement,
     private reducedMotion: boolean,
     onInteract: () => void,
+    private m: HouseModel,
   ) {
     // Throws when WebGL is unavailable; the panel shows a note in that case.
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
@@ -140,6 +158,9 @@ export class HouseViewer {
     this.renderer.localClippingEnabled = true
     this.renderer.domElement.style.display = 'block'
     host.appendChild(this.renderer.domElement)
+    // A few full-screen passes a frame: fine for a desktop GPU, too slow for
+    // a phone, which keeps the plain render.
+    if (!window.matchMedia('(pointer: coarse)').matches) this.composer = this.makeComposer()
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer)
 
@@ -171,7 +192,7 @@ export class HouseViewer {
     sc.right = sc.top = 19
     sc.near = 1
     sc.far = 140
-    this.sun.target.position.copy(PLOT_CENTER)
+    this.sun.target.position.set(...m.plotCenter)
     this.scene.add(this.sun, this.sun.target)
 
     // The storey outline follows the calculator's plan of the house, so the
@@ -179,7 +200,7 @@ export class HouseViewer {
     this.storeyMarks = { 1: this.storeyMark(1), 2: this.storeyMark(2) }
     this.scene.add(this.storeyMarks[1], this.storeyMarks[2])
 
-    this.flyTo(HERO, false)
+    this.flyTo(m.hero, false)
 
     this.resizeObs = new ResizeObserver(() => this.resize())
     this.resizeObs.observe(host)
@@ -188,7 +209,7 @@ export class HouseViewer {
   }
 
   async load({ onProgress }: ViewerCallbacks) {
-    // Progress is weighted by size: the model is ~5.5 MB, the sky and the
+    // Progress is weighted by size: a model is ~6 MB, the sky and the
     // textures together about the same, loaded in parallel.
     let modelPart = 0
     let restPart = 0
@@ -200,7 +221,7 @@ export class HouseViewer {
     }
 
     const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-    const modelP = gltfLoader.loadAsync(`${BASE}brick-house.glb`, (e) => {
+    const modelP = gltfLoader.loadAsync(`${BASE}${this.m.file}`, (e) => {
       if (e.lengthComputable) {
         modelPart = e.loaded / e.total
         report()
@@ -228,32 +249,68 @@ export class HouseViewer {
     sky.dispose()
 
     this.model = gltf.scene
-    // Storey groups hang off the House_Brick root; loose furniture models sit
+    this.model.position.set(...this.m.offset)
+    // Point lights of the Blender scene (room lamps for Twinmotion) would cost
+    // a shader pass each; the sun, the sky and the emissive lamps light it
+    // outside. Their places are kept for the few lamps lit in an inside view.
+    const lights: THREE.Object3D[] = []
+    this.model.traverse((o) => {
+      if (o instanceof THREE.Light) lights.push(o)
+    })
+    this.model.updateMatrixWorld(true)
+    // Only the lamps inside the house: the carport and terrace ones would
+    // light a room through its walls.
+    const { L, W } = buildFloorPlan(this.m.house, 0)
+    this.lampSpots = lights
+      .filter((l) => l instanceof THREE.PointLight)
+      .map((l) => l.getWorldPosition(new THREE.Vector3()))
+      .filter((p) => p.x > 0 && p.x < L && p.z > -W && p.z < 0)
+    lights.forEach((l) => l.removeFromParent())
+    for (let i = 0; i < Math.min(ROOM_LAMPS, this.lampSpots.length); i++) {
+      const lamp = new THREE.PointLight(ROOM_LAMP_COLOR, 0, 6, 2)
+      lamp.visible = false
+      this.roomLights.push(lamp)
+      this.scene.add(lamp)
+    }
+    // Storey groups hang off the model's root; loose furniture models sit
     // one level deeper, in Furniture_Models.
-    const house = this.model.getObjectByName('House_Brick') ?? this.model
+    const house = this.model.getObjectByName(this.m.root) ?? this.model
     this.groups = [...house.children, ...(house.getObjectByName('Furniture_Models')?.children ?? [])]
+    // The frame's top objects, wherever the exporter hung them.
+    this.model.traverse((o) => {
+      if (FRAME.test(o.name) && !FRAME.test(o.parent?.name ?? '')) this.frameParts.push(o)
+    })
     this.dressModel(this.model, tex)
     this.scene.add(this.model)
     this.addGround(tex)
 
     this.setLight('golden')
     this.applyCut()
+    // The room lamps change the light count every shader is built for; built
+    // now, behind the loading screen, the first step into a room does not
+    // stall on recompiling the whole house.
+    if (this.roomLights.length) {
+      this.roomLights.forEach((lamp) => (lamp.visible = true))
+      await this.renderer.compileAsync(this.scene, this.camera)
+      this.roomLights.forEach((lamp) => (lamp.visible = false))
+    }
   }
 
   // ── Public controls ────────────────────────────────────────────────────
 
   setLight(mode: LightMode) {
     const l = LIGHTS[mode]
-    const dir = new THREE.Vector3(...l.dir).normalize()
-    this.sun.position.copy(PLOT_CENTER).addScaledVector(dir, 70)
+    const dir = new THREE.Vector3(...(this.m.sun?.[mode] ?? l.dir)).normalize()
+    this.sun.position.set(...this.m.plotCenter).addScaledVector(dir, 70)
     this.sun.color.setHex(l.color)
     this.sun.intensity = l.sun
     this.renderer.toneMappingExposure = l.exposure
     this.scene.environmentIntensity = l.env
     this.scene.environmentRotation.y = HDRI_SUN_AZIMUTH - Math.atan2(dir.z, dir.x)
     if (this.scene.background instanceof THREE.Texture) this.scene.background.dispose()
-    this.scene.background = skyGradient(l.sky)
+    this.scene.background = skyGradient(l.sky, l.exposure)
     for (const m of this.lamps) m.emissiveIntensity = this.lampBase * l.lamps
+    for (const lamp of this.roomLights) lamp.intensity = l.rooms
     this.renderer.shadowMap.needsUpdate = true
     this.dirty = true
   }
@@ -265,6 +322,14 @@ export class HouseViewer {
 
   setRoof(on: boolean) {
     this.roof = on
+    this.applyCut()
+  }
+
+  // The reinforced-concrete frame on its own: walls, windows and furniture go,
+  // the slabs, the stair and the site stay. The cut and the roof switch still
+  // apply on top of it.
+  setFrame(on: boolean) {
+    this.frameOn = on
     this.applyCut()
   }
 
@@ -291,6 +356,7 @@ export class HouseViewer {
       this.camera.fov = this.fitFov(toFov)
       this.camera.updateProjectionMatrix()
       this.controls.update()
+      if (inside) this.lightRoom()
     } else {
       this.tween = {
         from: this.camera.position.clone(),
@@ -315,6 +381,7 @@ export class HouseViewer {
   highlightStorey(n: 0 | 1 | 2) {
     this.storeyMarks[1].visible = n === 1
     this.storeyMarks[2].visible = n === 2
+    this.marked = n !== 0
     this.dirty = true
   }
 
@@ -329,7 +396,7 @@ export class HouseViewer {
   reset() {
     this.setFloors('all')
     this.setRoof(true)
-    this.flyTo(HERO)
+    this.flyTo(this.m.hero)
   }
 
   dispose() {
@@ -337,6 +404,10 @@ export class HouseViewer {
     this.renderer.setAnimationLoop(null)
     this.resizeObs.disconnect()
     this.controls.dispose()
+    if (this.composer) {
+      for (const p of this.composer.passes) p.dispose()
+      this.composer.dispose()
+    }
     disposeTree(this.scene)
     if (this.scene.background instanceof THREE.Texture) this.scene.background.dispose()
     this.envTarget?.dispose()
@@ -373,7 +444,52 @@ export class HouseViewer {
     if (this.controls.update()) this.dirty = true
     if (!this.dirty) return
     this.dirty = false
-    this.renderer.render(this.scene, this.camera)
+    // With a storey marked the picture skips the effects: the AO's normal
+    // pass would take the band's glow and wide lines for walls and shade the
+    // facade behind them, and OutputPass would tone-map the white of lines
+    // that are meant to stay white.
+    if (this.composer && !this.marked) this.composer.render()
+    else this.renderer.render(this.scene, this.camera)
+  }
+
+  // The scene is drawn into a half-float target, so lamps keep their
+  // brightness above 1 for the bloom; tone mapping and sRGB are applied once,
+  // by OutputPass (the renderer skips them when drawing into a target). The
+  // canvas' own antialiasing does not reach a target, hence MSAA on it.
+  private makeComposer() {
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
+    const composer = new EffectComposer(this.renderer, target)
+    composer.addPass(new RenderPass(this.scene, this.camera))
+    // Contact shadows in corners, under eaves and furniture. The radius is in
+    // metres: wide enough for a skirting or a window reveal, short of
+    // darkening whole rooms.
+    const gtao = new GTAOPass(this.scene, this.camera, 1, 1)
+    gtao.blendIntensity = 0.9
+    gtao.updateGtaoMaterial({ radius: 0.4 })
+    // Its normal pass draws every mesh with this one material: given the
+    // section planes, cut-away parts do not shade the cut; double-sided like
+    // the model's own materials, so walls seen from behind still count.
+    gtao.normalMaterial.clippingPlanes = [this.cutAbove, this.cutBelow]
+    gtao.normalMaterial.side = THREE.DoubleSide
+    composer.addPass(gtao)
+    // Only what is far above a sunlit wall glows: lamps, the sun on glass.
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.25, 0.4, 3))
+    composer.addPass(new OutputPass())
+    return composer
+  }
+
+  // Lights the lamps of the eye's storey nearest to it.
+  private lightRoom() {
+    const eye = this.camera.position
+    const [lo, hi] = this.m.band[eye.y < this.m.band[2][0] ? 1 : 2]
+    const near = this.lampSpots
+      .filter((p) => p.y > lo && p.y < hi)
+      .sort((a, b) => a.distanceToSquared(eye) - b.distanceToSquared(eye))
+    this.roomLights.forEach((lamp, i) => {
+      lamp.visible = i < near.length
+      if (lamp.visible) lamp.position.copy(near[i])
+    })
+    this.dirty = true
   }
 
   private resize() {
@@ -381,6 +497,7 @@ export class HouseViewer {
     const h = this.host.clientHeight
     if (!w || !h) return
     this.renderer.setSize(w, h, false)
+    this.composer?.setSize(w, h)
     this.renderer.domElement.style.width = '100%'
     this.renderer.domElement.style.height = '100%'
     this.camera.aspect = w / h
@@ -423,6 +540,8 @@ export class HouseViewer {
     if (on) {
       c.autoRotate = false
       this.highlightStorey(0)
+    } else {
+      for (const lamp of this.roomLights) lamp.visible = false
     }
   }
 
@@ -431,25 +550,29 @@ export class HouseViewer {
     const f = this.floors
     let above = NO_CUT
     let below = NO_CUT
-    if (f === '1') above = this.roof ? CUT.overRoof1 : CUT.underSlab1
-    else if (!this.roof) above = CUT.underSlab2
+    const cut = this.m.cut
+    if (f === '1') above = this.roof ? cut.overRoof1 : cut.underSlab1
+    else if (!this.roof) above = cut.underSlab2
     // The upper floor alone stands on its slab, the ground floor is cut away.
-    if (f === '2') below = -CUT.slab1Bottom
+    if (f === '2') below = -cut.slab1Bottom
     this.cutAbove.constant = above
     this.cutBelow.constant = below
 
     for (const o of this.groups) {
       const n = o.name
+      if (FRAME.test(n)) continue
       let show = true
-      if (FLOOR1.test(n)) show = f !== '2'
-      else if (FLOOR2.test(n)) show = f !== '1'
+      if (this.m.floor1.test(n)) show = f !== '2'
+      else if (this.m.floor2.test(n)) show = f !== '1'
       else if (n === 'Roof_F1') show = this.roof && f !== '2'
       else if (n === 'Roof_F2') show = this.roof && f !== '1'
       // Sheer curtains run both storeys in one mesh; over a closed ground
       // floor their upper hems would poke through the roof deck.
       else if (n === 'Curtains') show = !(f === '1' && this.roof)
+      if (this.frameOn && !FRAME_KEEP.test(n)) show = false
       o.visible = show
     }
+    for (const o of this.frameParts) o.visible = this.frameOn
     this.renderer.shadowMap.needsUpdate = true
     this.dirty = true
   }
@@ -457,9 +580,9 @@ export class HouseViewer {
   // A light curtain round the storey's walls with a crisp line along its top,
   // bottom and corners, after the apartment highlight of estate-agent tours.
   private storeyMark(n: 1 | 2) {
-    const plan = buildFloorPlan(DEFAULT_HOUSE, n - 1)
-    const [y0, y1] = STOREY_BAND[n]
-    const edges = outlineEdges(plan.outline ?? [{ x: 0, y: 0, w: plan.L, h: plan.W }], 0.12)
+    const plan = buildFloorPlan(this.m.house, n - 1)
+    const [y0, y1] = this.m.band[n]
+    const edges = outlineEdges(plan.outline ?? [{ x: 0, y: 0, w: plan.L, h: plan.W }], plan.W, 0.12)
 
     const quad: number[] = []
     const lines: number[] = []
@@ -643,7 +766,7 @@ export class HouseViewer {
     ;(ground.material.alphaMap as THREE.Texture).channel = 1
     ground.rotation.x = -Math.PI / 2
     // Just under the lawn (its top is at 0, bottom at −0.03): no z-fighting.
-    ground.position.set(PLOT_CENTER.x, -0.05, PLOT_CENTER.z)
+    ground.position.set(this.m.plotCenter[0], -0.05, this.m.plotCenter[2])
     ground.receiveShadow = true
     // Drawn before glass and water, which are transparent too.
     ground.renderOrder = -1
@@ -653,7 +776,13 @@ export class HouseViewer {
 
 // Vertical gradient laid out as an equirectangular image: zenith at the top,
 // horizon in the middle, the lower half (hidden by the ground) the horizon colour.
-function skyGradient([zenith, mid, horizon]: [string, string, string]) {
+// The colours are the ones meant to be seen on screen. The renderer would
+// leave an sRGB backdrop out of tone mapping, but OutputPass tone-maps the
+// whole picture, sky included, and greys it; so the gradient is stored
+// as the light that ACES at this exposure turns back into those colours.
+// Being linear, it is tone-mapped on the plain render path as well, so both
+// paths show the same sky.
+function skyGradient([zenith, mid, horizon]: [string, string, string], exposure: number) {
   const c = document.createElement('canvas')
   c.width = 4
   c.height = 256
@@ -668,10 +797,51 @@ function skyGradient([zenith, mid, horizon]: [string, string, string]) {
   g.fillRect(0, 0, 4, 128)
   g.fillStyle = horizon
   g.fillRect(0, 128, 4, 128)
-  const t = new THREE.CanvasTexture(c)
+  const px = g.getImageData(0, 0, 4, 256).data
+  const data = new Uint16Array(px.length)
+  const col = new THREE.Color()
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 4; x++) {
+      const i = (y * 4 + x) * 4
+      untoneMap(col.setRGB(px[i] / 255, px[i + 1] / 255, px[i + 2] / 255, THREE.SRGBColorSpace), exposure)
+      // Texture rows run bottom-up, canvas rows top-down.
+      const o = ((255 - y) * 4 + x) * 4
+      data[o] = THREE.DataUtils.toHalfFloat(col.r)
+      data[o + 1] = THREE.DataUtils.toHalfFloat(col.g)
+      data[o + 2] = THREE.DataUtils.toHalfFloat(col.b)
+      data[o + 3] = THREE.DataUtils.toHalfFloat(1)
+    }
+  }
+  const t = new THREE.DataTexture(data, 4, 256, THREE.RGBAFormat, THREE.HalfFloatType)
   t.mapping = THREE.EquirectangularReflectionMapping
-  t.colorSpace = THREE.SRGBColorSpace
+  t.colorSpace = THREE.LinearSRGBColorSpace
+  t.magFilter = t.minFilter = THREE.LinearFilter
+  t.needsUpdate = true
   return t
+}
+
+// three's ACES fit (tonemapping_pars_fragment.glsl.js) run backwards: the
+// linear colour that ACESFilmicToneMapping at this exposure maps onto c.
+const ACES_IN_INV = new THREE.Matrix3()
+  .set(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777)
+  .invert()
+const ACES_OUT_INV = new THREE.Matrix3()
+  .set(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602)
+  .invert()
+
+function untoneMap(c: THREE.Color, exposure: number) {
+  // RRTAndODTFit is a ratio of quadratics; for an output y its input is the
+  // positive root of (1 − 0.983729y)v² + (0.0245786 − 0.432951y)v − (0.000090537 + 0.238081y).
+  const fit = (y: number) => {
+    y = THREE.MathUtils.clamp(y, 0, 1)
+    const a = 1 - 0.983729 * y
+    const b = 0.0245786 - 0.432951 * y
+    const k = -(0.000090537 + 0.238081 * y)
+    return (-b + Math.sqrt(b * b - 4 * a * k)) / (2 * a)
+  }
+  const v = new THREE.Vector3(c.r, c.g, c.b).applyMatrix3(ACES_OUT_INV)
+  v.set(fit(v.x), fit(v.y), fit(v.z)).applyMatrix3(ACES_IN_INV).multiplyScalar(0.6 / exposure)
+  return c.setRGB(Math.max(0, v.x), Math.max(0, v.y), Math.max(0, v.z))
 }
 
 // qwantani_dusk_2 is a lilac dusk: as it is, it turns travertine pink and
@@ -705,12 +875,13 @@ function radialFade() {
 // Outer edges of a union of plan rectangles (grown by a margin), in model x/z.
 // The rectangles overlap, so the union is cut into grid cells and a cell side
 // is an outer edge when the neighbouring cell is empty.
-function outlineEdges(rects: { x: number; y: number; w: number; h: number }[], margin: number) {
+// Plan y runs from the back wall (0) to the facade (depth), model z from −depth to 0.
+function outlineEdges(rects: { x: number; y: number; w: number; h: number }[], depth: number, margin: number) {
   const rs = rects.map((r) => ({
     x0: r.x - margin,
     x1: r.x + r.w + margin,
-    z0: r.y - PLAN_DEPTH - margin,
-    z1: r.y + r.h - PLAN_DEPTH + margin,
+    z0: r.y - depth - margin,
+    z1: r.y + r.h - depth + margin,
   }))
   const uniq = (v: number[]) => [...new Set(v.map((n) => Math.round(n * 1000) / 1000))].sort((a, b) => a - b)
   const xs = uniq(rs.flatMap((r) => [r.x0, r.x1]))

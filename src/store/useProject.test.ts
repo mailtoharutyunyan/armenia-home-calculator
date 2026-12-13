@@ -29,22 +29,28 @@ describe('the default house and older saves', () => {
     vi.unstubAllGlobals()
   })
 
-  it('a first visit opens the 193.5 m² brick house', async () => {
+  it('a first visit opens the 13 × 14 m house on the 25 × 20 m plot', async () => {
     const s = await storeWith({})
-    expect(s.house.planLayout).toBe('brick193')
-    expect(s.house.footprint?.top.length).toBeGreaterThan(0)
+    expect(s.house).toMatchObject({ planLayout: 'template', length: 13, width: 14, floors: 2, plotArea: 500 })
+    expect(s.house.footprint).toBeUndefined()
     expect(s.scenarios).toHaveLength(0)
+  })
+
+  it('a v7 save (the brick house default) opens the new default and is kept as a scenario', async () => {
+    const s = await storeWith({ ahc_house_v7: JSON.stringify({ planLayout: 'brick193', length: 17.35, width: 10.835 }) })
+    expect(s.house.planLayout).toBe('template')
+    expect(oldHouse(s)).toMatchObject({ planLayout: 'brick193', length: 17.35 })
   })
 
   it('a v6 save opens the new default and is kept as a scenario with its full top floor', async () => {
     const s = await storeWith({ ahc_house_v6: JSON.stringify({ length: 13, width: 14, planLayout: 'template' }) })
-    expect(s.house.planLayout).toBe('brick193')
+    expect(s.house.planLayout).toBe('template')
     expect(oldHouse(s)).toMatchObject({ length: 13, width: 14, planLayout: 'template', topFloorShare: 1 })
     expect(oldHouse(s).footprint).toBeUndefined()
   })
 
-  it('a v7 save opens as saved', async () => {
-    const s = await storeWith({ ahc_house_v7: JSON.stringify({ length: 9, planLayout: 'auto' }) })
+  it('a v8 save opens as saved', async () => {
+    const s = await storeWith({ ahc_house_v8: JSON.stringify({ length: 9, planLayout: 'auto' }) })
     expect(s.house).toMatchObject({ length: 9, planLayout: 'auto' })
   })
 })
