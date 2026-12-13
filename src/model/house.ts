@@ -69,6 +69,7 @@ export interface HouseParams {
   windowAreaTotal: number // m2
   windowAuto: boolean // площадь окон считается автоматически по норме освещения
   vitrageShare: number // 0..1
+  tripleGlazing?: boolean // two-chamber (triple) glazing units in the ordinary windows
   exteriorDoors: number
   interiorDoors: number | null // null => auto estimate
   finishLevel: FinishLevel
@@ -425,9 +426,25 @@ export function applyProject(house: HouseParams, layout: PlanLayout): HouseParam
   return { ...house, ...PROJECT_PRESETS[layout], planLayout: layout, eng }
 }
 
-// The house the calculator opens with: the 193.5 m² brick house from the video,
-// on the owner's 25 × 20 m plot.
-export const DEFAULT_HOUSE: HouseParams = applyProject({ ...ZX85_HOUSE, plotArea: 500, eng: {} }, 'brick193')
+// The brick house the 3D tab shows: public/models/brick-house.glb is built
+// from this plan (tools/render/blender/export_brick.ts), so it stays the
+// 193.5 m² brick house whatever the calculator opens with.
+export const BRICK_HOUSE_3D: HouseParams = applyProject({ ...ZX85_HOUSE, plotArea: 500, eng: {} }, 'brick193')
+
+// The house the calculator opens with: 13 × 14 m, two storeys, the Z500 Zx85
+// plan with its double-height hall, on the owner's 25 × 20 m plot.
+export const DEFAULT_HOUSE: HouseParams = {
+  ...applyProject({ ...ZX85_HOUSE, plotArea: 500, eng: {} }, 'template'),
+  // Owner's spec (13.12.2026): every living room, bedroom and office window is
+  // a 1.5 × 2.5 m panoramic one with triple glazing. Of the plan's 27 windows
+  // 15 are panoramic (56.25 m²), the kitchen's is 1.5 × 1.55 m over the worktop
+  // (2.33) and 7 are 1.4 × 0.8 m in the bathrooms and utility rooms (7.84):
+  // 66.49 m² of windows as built in the 3D model. The double-height hall's
+  // glazed front, from the floor to the upper ceiling, is 43.26 m² of curtain wall.
+  windowAreaTotal: 109.75,
+  vitrageShare: 0.394, // 43.26 of 109.75 m²
+  tripleGlazing: true,
+}
 
 // Share of the footprint the top storey covers, kept within what a plan can
 // hold. One storey has no "top" to cut.

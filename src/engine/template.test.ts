@@ -1,7 +1,7 @@
 // The Zx85 house takes the plan of a real project (Z500 Zx85, fitted to
 // 13 × 14 m without its garage). Checked by hand on the 12.4 × 13.4 m inside.
 import { describe, it, expect } from 'vitest'
-import { ZX85_HOUSE, DEFAULT_HOUSE, applyProject } from '../model/house'
+import { ZX85_HOUSE, DEFAULT_HOUSE, BRICK_HOUSE_3D, applyProject } from '../model/house'
 import type { DiyWork, HouseParams } from '../model/house'
 import { buildFloorPlan, planTakeoff, roomClear, templateKind } from './floorplan'
 import { computeQuantities } from './quantities'
@@ -70,8 +70,19 @@ describe('шаблон планировки по реальному проект
 
   it('итог дома по умолчанию закреплён', () => {
     const e = computeEstimate(computeQuantities(p), SEED_PRICES, p, 'typical')
-    // 280.48 m² of house on the template plan, prices of 26.10.2026
-    expect(Math.round(e.turnkey.total)).toBe(70958351)
+    // 280.48 m² of house on the template plan, prices of 26.10.2026 with
+    // rebar and the permit fee of 13.12.2026
+    expect(Math.round(e.turnkey.total)).toBe(71691254)
+  })
+
+  it('дом владельца: панорамные окна 1.5 × 2.5 м с тройным стеклопакетом', () => {
+    const q = computeQuantities(DEFAULT_HOUSE)
+    const line = (k: string) => q.lines.filter((l) => l.key === k).reduce((a, l) => a + l.quantity, 0)
+    expect(line('window_triple')).toBeCloseTo(66.5085, 6)
+    expect(line('window_regular')).toBe(0)
+    expect(line('window_vitrage')).toBeCloseTo(43.2415, 6)
+    const e = computeEstimate(q, SEED_PRICES, DEFAULT_HOUSE, 'typical')
+    expect(Math.round(e.turnkey.total)).toBe(75474948)
   })
 })
 
@@ -143,14 +154,22 @@ describe('шаблон: границы применения и связка со
 })
 
 describe('the brick house from its drawings (193.5 m²) and its full variant', () => {
-  const h193: HouseParams = { ...DEFAULT_HOUSE }
-  const hFull: HouseParams = applyProject(DEFAULT_HOUSE, 'brickFull')
+  const h193: HouseParams = { ...BRICK_HOUSE_3D }
+  const hFull: HouseParams = applyProject(BRICK_HOUSE_3D, 'brickFull')
   const geo = (p: HouseParams) => computeQuantities(p).geometry
   const price = (p: HouseParams) => computeEstimate(computeQuantities(p), SEED_PRICES, p).turnkey.total
 
-  it('the calculator opens the brick house on its drawn outline', () => {
-    expect(DEFAULT_HOUSE.planLayout).toBe('brick193')
+  it('the 3D tab keeps the brick house on its drawn outline', () => {
+    expect(BRICK_HOUSE_3D.planLayout).toBe('brick193')
     expect(templateKind(h193)).toBe('brick')
+  })
+
+  it('the calculator opens the 13 × 14 m Zx85 house on the 25 × 20 m plot', () => {
+    expect(DEFAULT_HOUSE.planLayout).toBe('template')
+    expect([DEFAULT_HOUSE.length, DEFAULT_HOUSE.width]).toEqual([13, 14])
+    expect(DEFAULT_HOUSE.floors).toBe(2)
+    expect(DEFAULT_HOUSE.plotArea).toBe(500)
+    expect(templateKind(DEFAULT_HOUSE)).toBe('zx85')
   })
 
   it('the outline gives the drawn areas', () => {

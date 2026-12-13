@@ -4,21 +4,12 @@ import { t, type Lang } from '../../i18n'
 import { computeQuantities } from '../../engine/quantities'
 import { computeEstimate } from '../../engine/pricing'
 import { buildFloorPlan, roomClear } from '../../engine/floorplan'
-import { DEFAULT_HOUSE, type HouseParams } from '../../model/house'
+import type { HouseParams } from '../../model/house'
 import { FloorPlanSvg, PLAN_PAD } from '../FloorPlan'
 import { num } from '../format'
 import { HouseViewer, type FloorMode, type LightMode } from './viewer'
-import {
-  FEATURES,
-  FLOORS_VIEW,
-  HERO,
-  OVERVIEW,
-  PLAN_DEPTH,
-  ROOM_VIEWS,
-  type FeatureId,
-  type RoomView,
-  type Shot,
-} from './shots'
+import { modelFor, modelIsProject, type HouseModel } from './models'
+import type { FeatureId, RoomView, Shot } from './shots'
 
 // The 3D tab: the house fills the window, a few dark glass panels float over
 // it. Loaded with React.lazy from App, so three.js stays out of the main bundle.
@@ -36,6 +27,8 @@ const FADE_MS = 220
 
 export default function House3D() {
   const { lang, house, prices, priceMode, amdPerUsd, setTab } = useProject()
+  // The brick projects show the brick house, the rest the 13 × 14 house.
+  const model = modelFor(house)
   const stageRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<HouseViewer | null>(null)
@@ -50,6 +43,7 @@ export default function House3D() {
   const [light, setLight] = useState<LightMode>('golden')
   const [cut, setCut] = useState<FloorMode>('all')
   const [roof, setRoof] = useState(true)
+  const [frame, setFrame] = useState(false)
   const [fading, setFading] = useState(false)
   const [touched, setTouched] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
@@ -69,12 +63,16 @@ export default function House3D() {
     if (!host) return
     let viewer: HouseViewer
     try {
-      viewer = new HouseViewer(host, window.matchMedia('(prefers-reduced-motion: reduce)').matches, () => setTouched(true))
+      viewer = new HouseViewer(host, window.matchMedia('(prefers-reduced-motion: reduce)').matches, () => setTouched(true), model)
     } catch {
       setStatus('nowebgl')
       return
     }
     viewerRef.current = viewer
+    // A new viewer starts with the whole house; so does the toolbar.
+    setFrame(false)
+    setStatus('loading')
+    setProgress(0)
     viewer
       .load({ onProgress: setProgress })
       .then(() => {
@@ -89,7 +87,7 @@ export default function House3D() {
       viewerRef.current = null
       viewer.dispose()
     }
-  }, [])
+  }, [model])
 
   // Fill the window below the header, whatever height the header wraps to
   // (on a phone it takes two or three rows).
@@ -141,11 +139,13 @@ export default function House3D() {
     const through = !!shot.inside || inside
     setInside(!!shot.inside)
     if (shot.inside) {
-      // A room is seen whole: no section cut, ceiling in place.
+      // A room is seen whole: no section cut, ceiling in place, walls back.
       v.setFloors('all')
       v.setRoof(true)
+      v.setFrame(false)
       setCut('all')
       setRoof(true)
+      setFrame(false)
     }
     if (through && !reducedMotion) {
       setFading(true)
@@ -162,14 +162,14 @@ export default function House3D() {
     setRoom(null)
     if (s !== 'features') setFeature(null)
     v.highlightStorey(s === 'floors' ? storey : 0)
-    show(s === 'home' ? HERO : s === 'floors' ? FLOORS_VIEW : OVERVIEW)
+    show(s === 'home' ? model.hero : s === 'floors' ? model.floorsView : model.overview)
     v.setAutoRotate(s === 'home')
   }
 
   const pickStorey = (n: 1 | 2) => {
     setStorey(n)
     setRoom(null)
-    if (inside) show(FLOORS_VIEW)
+    if (inside) show(model.floorsView)
     v?.highlightStorey(n)
   }
 
@@ -180,16 +180,16 @@ export default function House3D() {
 
   const pickFeature = (id: FeatureId) => {
     setFeature(id)
-    show(FEATURES.find((f) => f.id === id)!.shot)
+    show(model.features.find((f) => f.id === id)!.shot)
   }
 
   function stepOutside() {
     setRoom(null)
     if (section === 'features') {
       setFeature(null)
-      show(OVERVIEW)
+      show(model.overview)
     } else {
-      show(FLOORS_VIEW)
+      show(model.floorsView)
       viewerRef.current?.highlightStorey(storey)
     }
   }
@@ -206,8 +206,15 @@ export default function House3D() {
     v?.setRoof(!roof)
     setRoof(!roof)
   }
+  // The frame is seen from outside: a room with its walls gone means nothing.
+  const toggleFrame = () => {
+    if (!frame && inside) stepOutside()
+    v?.setFrame(!frame)
+    setFrame(!frame)
+  }
   const reset = () => {
     v?.reset()
+    v?.setFrame(false)
     v?.highlightStorey(0)
     v?.setAutoRotate(true)
     setSection('home')
@@ -216,6 +223,7 @@ export default function House3D() {
     setFeature(null)
     setCut('all')
     setRoof(true)
+    setFrame(false)
   }
   const toggleFullscreen = () => {
     if (document.fullscreenElement) document.exitFullscreen()
@@ -230,7 +238,7 @@ export default function House3D() {
   const unit = lang === 'hy' ? 'մ²' : lang === 'en' ? 'm²' : 'м²'
 
   return (
-    <div className="v3d" ref={stageRef} data-section={section} data-inside={inside || undefined}>
+    <div className="v3d" ref={stageRef} data-section={section} data-inside={inside || undefined} data-frame={frame || undefined}>
       <div className="v3d-canvas" ref={hostRef} />
       <div className="v3d-scrim" aria-hidden />
       <div className="v3d-fade" data-on={fading || undefined} aria-hidden />
@@ -272,17 +280,21 @@ export default function House3D() {
           {section === 'home' && (
             <div className="v3d-hero">
               <h1 className="v3d-title">
-                {t(lang, 'v3d_heroTitle')}
+                {t(lang, model.id === 'brick' ? 'v3d_heroTitle' : 'v3d_heroTitle_zx85')}
                 {/* The unit keeps its lower case: «М²» is not how area is written. */}
-                <span className="v3d-title-num">193.5 {unit}</span>
+                <span className="v3d-title-num">
+                  {num(model.area, 1)} {unit}
+                </span>
               </h1>
-              <p className="v3d-lede">{t(lang, 'v3d_heroLede')}</p>
+              <p className="v3d-lede">{t(lang, model.id === 'brick' ? 'v3d_heroLede' : 'v3d_heroLede_zx85')}</p>
               <div className="v3d-stats">
                 <Stat value={num(area, 1)} label={t(lang, 'v3d_statArea')} />
                 <Stat value={String(house.floors)} label={floorsWord} />
                 <Stat value={compactMoney(turnkey, house.currency, amdPerUsd, lang)} label={t(lang, 'v3d_statTurnkey')} />
               </div>
-              {house.planLayout !== 'brick193' && <p className="v3d-note">{t(lang, 'v3d_otherProject')}</p>}
+              {!modelIsProject(model, house) && (
+                <p className="v3d-note">{t(lang, model.id === 'brick' ? 'v3d_otherProject' : 'v3d_otherProject_zx85')}</p>
+              )}
               <button className="v3d-cta" onClick={toCalculator}>
                 {t(lang, 'v3d_cta')}
               </button>
@@ -296,7 +308,7 @@ export default function House3D() {
                 <p className="v3d-lede">{t(lang, 'v3d_floorsLede')}</p>
                 <ul className="v3d-list">
                   {([1, 2] as const).map((n) => {
-                    const f = floorFacts(n, lang)
+                    const f = floorFacts(model, n, lang)
                     return (
                       <li key={n}>
                         <button className="v3d-item v3d-storey" aria-pressed={storey === n} onClick={() => pickStorey(n)}>
@@ -313,7 +325,7 @@ export default function House3D() {
                   })}
                 </ul>
               </div>
-              <PlanCard storey={storey} lang={lang} room={room} onPick={pickRoom} />
+              <PlanCard model={model} storey={storey} lang={lang} room={room} onPick={pickRoom} />
             </div>
           )}
 
@@ -322,7 +334,7 @@ export default function House3D() {
               <h2 className="v3d-h2">{t(lang, 'v3d_nav_features')}</h2>
               <p className="v3d-lede">{t(lang, 'v3d_featuresLede')}</p>
               <ul className="v3d-list">
-                {FEATURES.map((f, i) => (
+                {model.features.map((f, i) => (
                   <li key={f.id}>
                     <button className="v3d-item" aria-pressed={feature === f.id} onClick={() => pickFeature(f.id)}>
                       <span className="v3d-item-idx">{String(i + 1).padStart(2, '0')}</span>
@@ -350,6 +362,11 @@ export default function House3D() {
             <button disabled={inside} aria-pressed={cut === '2'} onClick={() => pickCut('2')}>2</button>
             <button disabled={inside} aria-pressed={cut === 'all'} onClick={() => pickCut('all')}>{t(lang, 'v3d_all')}</button>
             <button disabled={inside} aria-pressed={!roof} onClick={toggleRoof}>{t(lang, 'v3d_noRoof')}</button>
+            {model.frame && (
+              <button disabled={inside} aria-pressed={frame} onClick={toggleFrame}>
+                {t(lang, 'v3d_frame')}
+              </button>
+            )}
           </div>
           <button className="v3d-icon" onClick={reset} title={t(lang, 'v3d_reset')} aria-label={t(lang, 'v3d_reset')}>
             <svg viewBox="0 0 24 24" aria-hidden>
@@ -377,8 +394,8 @@ export default function House3D() {
       )}
 
       {ready && (
-        <p className="v3d-hint" data-hidden={(touched && !inside) || undefined}>
-          {t(lang, inside ? 'v3d_hintInside' : coarse ? 'v3d_hintTouch' : 'v3d_hintMouse')}
+        <p className="v3d-hint" data-hidden={(touched && !inside && !frame) || undefined}>
+          {t(lang, frame ? 'v3d_frameNote' : inside ? 'v3d_hintInside' : coarse ? 'v3d_hintTouch' : 'v3d_hintMouse')}
         </p>
       )}
     </div>
@@ -395,22 +412,24 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 // The plan of the chosen storey with the points that take the camera inside.
-// It is always the default brick house: the points belong to that model.
+// It is the plan of the model shown, not of the project: the points belong to the model.
 function PlanCard({
+  model,
   storey,
   lang,
   room,
   onPick,
 }: {
+  model: HouseModel
   storey: 1 | 2
   lang: Lang
   room: RoomView | null
   onPick: (r: { id: RoomView; shot: Shot }) => void
 }) {
-  const plan = buildFloorPlan(DEFAULT_HOUSE, storey - 1, undefined, { lang })
+  const plan = buildFloorPlan(model.house, storey - 1, undefined, { lang })
   const vbW = plan.L + 2 * PLAN_PAD
   const vbH = plan.W + 2 * PLAN_PAD
-  const views = ROOM_VIEWS[storey]
+  const views = model.roomViews[storey]
   return (
     <section className="v3d-plancard">
       <div className="v3d-plancard-head">
@@ -420,13 +439,13 @@ function PlanCard({
         <span className="v3d-item-sub">{t(lang, 'v3d_planHint')}</span>
       </div>
       <div className="v3d-plan" style={{ aspectRatio: `${vbW} / ${vbH}` }}>
-        <FloorPlanSvg house={DEFAULT_HOUSE} floorIndex={storey - 1} labels={{ lang }} />
+        <FloorPlanSvg house={model.house} floorIndex={storey - 1} labels={{ lang }} />
         {views.map((r, i) => {
           const [x, , z] = r.shot.pos
           const [tx, , tz] = r.shot.target
           // Plan y runs from the back wall to the facade; model z the other way.
           const left = ((x + PLAN_PAD) / vbW) * 100
-          const top = ((z + PLAN_DEPTH + PLAN_PAD) / vbH) * 100
+          const top = ((z + plan.W + PLAN_PAD) / vbH) * 100
           const angle = (Math.atan2(tz - z, tx - x) * 180) / Math.PI
           return (
             <button
@@ -463,10 +482,10 @@ function PlanCard({
 
 // Usable area (rooms measured clear of the walls, as on the plan) and ceiling
 // height of a storey of the model.
-function floorFacts(n: 1 | 2, lang: Lang) {
-  const plan = buildFloorPlan(DEFAULT_HOUSE, n - 1, undefined, { lang })
+function floorFacts(model: HouseModel, n: 1 | 2, lang: Lang) {
+  const plan = buildFloorPlan(model.house, n - 1, undefined, { lang })
   const area = plan.rooms.filter((r) => !r.open).reduce((a, r) => a + roomClear(r, plan).area, 0)
-  return { area, ceiling: plan.ceilingH ?? DEFAULT_HOUSE.floorHeight }
+  return { area, ceiling: plan.ceilingH ?? model.house.floorHeight }
 }
 
 function pluralRu(n: number): 'v3d_statFloors1' | 'v3d_statFloors2' | 'v3d_statFloors5' {

@@ -1,4 +1,5 @@
-// Camera positions of the 3D tab, in model metres (Y up, origin at the
+// Camera positions of the 3D tab for the brick house (the 13 × 14 house has
+// its own in models.ts), in model metres (Y up, origin at the
 // front-left corner of the house, street towards +z).
 //
 // Outside views come from the gallery renders (home-3d/brick/cameras.json,
@@ -20,7 +21,7 @@ export const FLOORS_VIEW: Shot = { pos: [25.5, 10.5, 15.5], target: [9.2, 2.6, -
 // The whole plot from above the street, as in the aerial render.
 export const OVERVIEW: Shot = { pos: [8.7, 17.5, 20.5], target: [8.7, 0.5, -2.8] }
 
-export type FeatureId = 'terrace' | 'pool' | 'carport' | 'windows' | 'stair'
+export type FeatureId = 'terrace' | 'pool' | 'carport' | 'windows' | 'stair' | 'secondLight' | 'frontTerrace' | 'parking' | 'summerKitchen' | 'swimPool'
 
 export const FEATURES: { id: FeatureId; shot: Shot }[] = [
   { id: 'terrace', shot: { pos: [-1.9, 2.5, 4.2], target: [2.3, 1.3, -5.4] } },
@@ -30,7 +31,18 @@ export const FEATURES: { id: FeatureId; shot: Shot }[] = [
   { id: 'stair', shot: { pos: [10.6, 2.0, -2.3], target: [10.9, 1.9, -9.0], fov: 62, inside: true } },
 ]
 
-export type RoomView = 'living' | 'hall' | 'bedroom' | 'bedroomUp' | 'stairHall' | 'office'
+export type RoomView =
+  | 'living'
+  | 'hall'
+  | 'bedroom'
+  | 'bedroomUp'
+  | 'stairHall'
+  | 'office'
+  | 'kitchen'
+  | 'livingDining'
+  | 'master'
+  | 'gallery'
+  | 'bedroom3'
 
 // Two or three points per floor, placed on the plan card at the camera.
 export const ROOM_VIEWS: Record<1 | 2, { id: RoomView; shot: Shot }[]> = {
@@ -45,6 +57,3 @@ export const ROOM_VIEWS: Record<1 | 2, { id: RoomView; shot: Shot }[]> = {
     { id: 'office', shot: { pos: [16.7, 5.4, -2.2], target: [13.2, 4.9, -4.7], fov: 62, inside: true } },
   ],
 }
-
-// Depth of the plan along z: plan y = model z + PLAN_DEPTH.
-export const PLAN_DEPTH = 10.835

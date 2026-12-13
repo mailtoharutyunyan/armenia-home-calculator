@@ -5,7 +5,7 @@
 #   scripts/house-3d-assets.sh            # all three steps
 #
 # Needs node (npx), cwebp and ffmpeg. Output: brick-house.glb (~5.5 MB),
-# tex/*.webp (~2.5 MB), sky.hdr (1.2 MB).
+# house-13x14.glb (~6.2 MB), tex/*.webp (~2.5 MB), sky.hdr (1.2 MB).
 set -euo pipefail
 
 HOME3D=${HOME3D:-$HOME/Desktop/home-3d}
@@ -18,12 +18,17 @@ mkdir -p "$OUT/tex"
 # 1. Model. Step by step rather than `optimize`: optimize merges identical
 #    materials (losing names the viewer needs), flattens the storey groups the
 #    cutaway hides, and drops the metre UVs of untextured surfaces.
-$G dedup "$HOME3D/brick/home_brick_ue.glb" "$T/1.glb" --materials false
-$G weld "$T/1.glb" "$T/2.glb"
-$G prune "$T/2.glb" "$T/3.glb" --keep-attributes true
-$G resize "$T/3.glb" "$T/4.glb" --width 1024 --height 1024
-$G webp "$T/4.glb" "$T/5.glb"
-$G meshopt "$T/5.glb" "$OUT/brick-house.glb" --level high
+#    The 13 × 14 house comes from tools/render/blender/home/build_home.py.
+model() {
+  $G dedup "$1" "$T/1.glb" --materials false
+  $G weld "$T/1.glb" "$T/2.glb"
+  $G prune "$T/2.glb" "$T/3.glb" --keep-attributes true
+  $G resize "$T/3.glb" "$T/4.glb" --width 1024 --height 1024
+  $G webp "$T/4.glb" "$T/5.glb"
+  $G meshopt "$T/5.glb" "$2" --level high
+}
+model "$HOME3D/brick/home_brick_ue.glb" "$OUT/brick-house.glb"
+model "$HOME3D/home.glb" "$OUT/house-13x14.glb"
 
 # 2. Textures, 1k WebP. name, Poly Haven set, ffmpeg filter for the colour map
 #    ("-" keeps it as shot, "none" ships no colour map), normal map size.

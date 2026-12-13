@@ -406,7 +406,9 @@ describe('панель инженера — переопределения ре�
     //               20 m³, screed labour 3 000 ֏/m²
     //   66 922 118  scaffolding at Accurate's day rate, 23 ֏ ≈ 690 ֏/m² a month
     //   66 975 353  each pump call covers its own first 20 m³; the vestibule wall
-    expect(Math.round(a)).toBe(66975353)
+    //   67 696 890  third pass of 13.12.2026: rebar at RMS's 325 000 ֏/t; the
+    //               Yerevan permit fee per decision N 458-Ն (105 000 × 4)
+    expect(Math.round(a)).toBe(67696890)
   })
 
   it('армирование по элементам масштабирует тоннаж линейно', () => {
@@ -857,7 +859,8 @@ describe('коробка не платит за подключения', () => {
     expect(e.act.permit).toBeCloseTo(e.sectionTotals['permit'] ?? 0, 6)
     expect(e.turnkey.permit).toBeCloseTo((e.sectionTotals['permit'] ?? 0) + utilities, 6)
     // shell materials and labour + 1% + 10% + documents, without the tariffs
-    expect(Math.round(e.act.total)).toBe(37741708)
+    // (rebar and the permit fee of 13.12.2026)
+    expect(Math.round(e.act.total)).toBe(38463244)
   })
 })
 

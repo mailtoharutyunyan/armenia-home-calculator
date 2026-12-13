@@ -2,9 +2,9 @@
 // 193.5 m²) to brick/plan.json for build_brick.py: both floors with their
 // outline, roofs, terraces, windows, doors and rooms.
 import { writeFileSync } from 'node:fs'
-import { DEFAULT_HOUSE } from '../../../src/model/house'
+import { BRICK_HOUSE_3D } from '../../../src/model/house'
 import { buildFloorPlan } from '../../../src/engine/floorplan'
-const p = DEFAULT_HOUSE
+const p = BRICK_HOUSE_3D
 const floors = [0, 1].map((i) => buildFloorPlan(p, i, undefined, { lang: 'en' }))
 const params = {
   floorHeight: p.floorHeight, wall: p.wallThickness, L: floors[0].L, W: floors[0].W, footprint: p.footprint,

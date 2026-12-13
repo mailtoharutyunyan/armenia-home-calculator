@@ -543,7 +543,7 @@ export function computeQuantities(p: HouseParams): Quantities {
 
   // ================= TURNKEY =================
   // Windows
-  add('window_regular', 'openings', 'turnkey', p.windowAreaTotal * (1 - p.vitrageShare))
+  add(p.tripleGlazing ? 'window_triple' : 'window_regular', 'openings', 'turnkey', p.windowAreaTotal * (1 - p.vitrageShare))
   add('window_vitrage', 'openings', 'turnkey', p.windowAreaTotal * p.vitrageShare)
   // curtain walls stand on the floor; ordinary windows get a sill and a drip
   add('window_sills', 'openings', 'turnkey', (p.windowAreaTotal * (1 - p.vitrageShare)) / C.windowHeight)
@@ -668,7 +668,9 @@ export function computeQuantities(p: HouseParams): Quantities {
     add('permit_geology', 'permit', 'act', 1)
     // the simplified procedure N 4.1 issues the permit without the expertise
     if (simplified41Reasons(p, netArea).length > 0) add('permit_expertise', 'permit', 'act', 1)
-    add('permit_fee', 'permit', 'act', 1)
+    // Yerevan's fee doubles past 300 m² (decision N 458-Ն: 105 000 → 210 000 ֏
+    // times the zone coefficient), so a larger house takes two units
+    add('permit_fee', 'permit', 'act', netArea > 300 ? 2 : 1)
     add('permit_address', 'permit', 'act', 1)
     add('permit_supervision', 'permit', 'act', houseArea)
   }
