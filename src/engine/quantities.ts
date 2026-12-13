@@ -670,7 +670,10 @@ export function computeQuantities(p: HouseParams): Quantities {
     if (simplified41Reasons(p, netArea).length > 0) add('permit_expertise', 'permit', 'act', 1)
     // Yerevan's fee doubles past 300 m² (decision N 458-Ն: 105 000 → 210 000 ֏
     // times the zone coefficient), so a larger house takes two units
-    add('permit_fee', 'permit', 'act', netArea > 300 ? 2 : 1)
+    // a house over 300 m² pays the next band of the duty, twice the base
+    const authority = p.permitAuthority ?? (p.region === 'yerevan' ? 'yerevan' : 'town')
+    const feeKey = authority === 'yerevan' ? 'permit_fee' : authority === 'village' ? 'permit_fee_village' : 'permit_fee_town'
+    add(feeKey, 'permit', 'act', netArea > 300 ? 2 : 1)
     add('permit_address', 'permit', 'act', 1)
     add('permit_supervision', 'permit', 'act', houseArea)
   }

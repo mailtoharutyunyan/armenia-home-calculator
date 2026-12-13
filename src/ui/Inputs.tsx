@@ -169,6 +169,18 @@ export function Inputs() {
           </select>
         </label>
         <label className="field">
+          <span>{t(lang, 'permitAuthority')}</span>
+          <select
+            className="input"
+            value={house.permitAuthority ?? (house.region === 'yerevan' ? 'yerevan' : 'town')}
+            onChange={(e) => set({ permitAuthority: e.target.value as NonNullable<HouseParams['permitAuthority']> })}
+          >
+            <option value="yerevan">{t(lang, 'permitAuth_yerevan')}</option>
+            <option value="town">{t(lang, 'permitAuth_town')}</option>
+            <option value="village">{t(lang, 'permitAuth_village')}</option>
+          </select>
+        </label>
+        <label className="field">
           <span>{t(lang, 'system')}</span>
           <select
             className="input"

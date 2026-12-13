@@ -107,6 +107,7 @@ const Q = {
   stone: ['https://www.list.am/en/item/20510608', 'https://www.list.am/en/item/21499931', 'https://www.list.am/en/item/21669983', 'https://newhome.am/gnacucak'],
   // third pass, 13.12.2026
   rebarDec: ['https://rmsgroup.am/rms-price.pdf', 'https://karakertsteel.am/en/price-rebar/', 'https://steel.gtbholdings.com/'],
+  permitLaw: ['http://www.irtek.am/views/act.aspx?aid=3714', 'https://www.arlis.am/hy/acts/139116'],
   permitFee: ['https://www.yerevan.am/hy/elders-decisions/458-n/', 'https://www.yerevan.am/uploads/media/default/0002/57/bbd0c53a0af2f85bf9807c40d765f17f3ae50e47.pdf'],
   // second market pass, 26.10.2026
   concreteOct: ['https://www.waelcon.am/', 'https://hska.am/hy', 'https://mmleader.am/betoni-artadrowtyown'],
@@ -610,6 +611,41 @@ const items: PriceItem[] = [
     sources: ['yerevan.am'],
     note: 'Ереван, 2026, решение Совета старейшин N 458-Ն, п. 1.1.а: дом до 300 м² — 105 000 ֏ × коэффициент зоны (зоны 1–4: 5.0, 5–8: 4.0, 9–12: 3.0); дом больше 300 м² — 210 000 ֏ × коэффициент (п. 1.2.а). Льготы — решение N 481-Ն. Точная сумма — калькулятор yerevan.am/hy/calculator',
   },
+  // Outside Yerevan the Law on Local Duties and Fees (art. 12, part 1, point
+  // 1.a, as amended 03.07.2026 ՀՕ-388-Ն) sets 15 000 ֏ for a private house up
+  // to 300 m², 30 000 ֏ above (point 1.b, 200–500 m²); part 4 scales it by
+  // 0.5 in villages (0.3 in border and mountain ones) and 1.0–3.0 in towns,
+  // as the community council decides.
+  {
+    key: 'permit_fee_village',
+    labelRu: 'Разрешение на строительство (пошлина, село)',
+    labelHy: 'Շին. թույլտվություն (տուրք, գյուղ)',
+    unit: 'комплект',
+    materialMin: 4500,
+    materialTypical: 7500,
+    materialMax: 7500,
+    labor: 0,
+    provenance: 'official',
+    verifiedAt: DEC,
+    sourceUrls: Q.permitLaw,
+    sources: ['irtek.am', 'arlis.am'],
+    note: 'Закон «О местных пошлинах и сборах», ст. 12 ч. 1 п. 1 «а»: дом до 300 м² — 15 000 ֏, больше — 30 000 ֏ (п. 1 «б»); ч. 4: сёла — коэффициент 0.5, приграничные и горные — 0.3. Решение совета общины на 2026 г. (напр. Джрвеж) не сверено',
+  },
+  {
+    key: 'permit_fee_town',
+    labelRu: 'Разрешение на строительство (пошлина, город вне Еревана)',
+    labelHy: 'Շին. թույլտվություն (տուրք, քաղաք)',
+    unit: 'комплект',
+    materialMin: 15000,
+    materialTypical: 15000,
+    materialMax: 45000,
+    labor: 0,
+    provenance: 'official',
+    verifiedAt: DEC,
+    sourceUrls: Q.permitLaw,
+    sources: ['irtek.am', 'arlis.am'],
+    note: 'Закон «О местных пошлинах и сборах», ст. 12 ч. 1 п. 1 «а»: дом до 300 м² — 15 000 ֏, больше — 30 000 ֏; ч. 4: города вне Еревана — коэффициент 1.0–3.0 по решению совета общины',
+  },
   permit('permit_address', 'Присвоение адреса', 'Հասցեի տրամադրում', 'комплект', 15000),
   permit('permit_supervision', 'Технадзор (за м²)', 'Տեխ. հսկողություն (մ²)', 'м²', 1500),
 ]
@@ -707,6 +743,8 @@ const EN_LABELS: Record<string, string> = {
   permit_geology: 'Geological survey',
   permit_expertise: 'Design expertise',
   permit_fee: 'Building permit (local fee)',
+  permit_fee_village: 'Building permit (local duty, village)',
+  permit_fee_town: 'Building permit (local duty, town outside Yerevan)',
   permit_address: 'Address assignment',
   permit_supervision: 'Technical supervision (per m²)',
   floor_tile: 'Porcelain floor tile (bathrooms, kitchen, hall)',
