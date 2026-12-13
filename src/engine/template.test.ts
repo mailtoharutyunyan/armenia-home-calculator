@@ -82,7 +82,14 @@ describe('шаблон планировки по реальному проект
     expect(line('window_regular')).toBe(0)
     expect(line('window_vitrage')).toBeCloseTo(43.2415, 6)
     const e = computeEstimate(q, SEED_PRICES, DEFAULT_HOUSE, 'typical')
-    expect(Math.round(e.turnkey.total)).toBe(75474948)
+    expect(Math.round(e.turnkey.total)).toBe(75062448)
+  })
+
+  it('участок в Джрвеже: пошлина за разрешение по ставке села, а не Еревана', () => {
+    const fee = (p: HouseParams) => computeQuantities(p).lines.filter((l) => l.key.startsWith('permit_fee')).map((l) => [l.key, l.quantity])
+    expect(fee(DEFAULT_HOUSE)).toEqual([['permit_fee_village', 1]])
+    expect(fee({ ...DEFAULT_HOUSE, permitAuthority: undefined })).toEqual([['permit_fee', 1]])
+    expect(fee({ ...DEFAULT_HOUSE, permitAuthority: undefined, region: 'kotayk' })).toEqual([['permit_fee_town', 1]])
   })
 })
 

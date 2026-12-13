@@ -91,6 +91,22 @@ export const DICT: Dict = {
     ru: 'Регион',
     hy: 'Մարզ',
   },
+  permitAuthority: {
+    ru: 'Разрешение выдаёт',
+    hy: 'Թույլտվությունը տալիս է',
+  },
+  permitAuth_yerevan: {
+    ru: 'Мэрия Еревана',
+    hy: 'Երևանի քաղաքապետարան',
+  },
+  permitAuth_town: {
+    ru: 'Город вне Еревана',
+    hy: 'Քաղաքային համայնք (Երևանից դուրս)',
+  },
+  permitAuth_village: {
+    ru: 'Сельская община (напр. Джрвеж)',
+    hy: 'Գյուղական համայնք (օր.՝ Ջրվեժ)',
+  },
   system: {
     ru: 'Конструктивная система',
     hy: 'Կոնստրուկտիվ համակարգ',
@@ -906,6 +922,10 @@ const EN: Record<string, string> = {
   hallArea: 'Living room area, m²',
   includePermit: 'Documents in the estimate',
   region: 'Region',
+  permitAuthority: 'Permit issued by',
+  permitAuth_yerevan: 'Yerevan municipality',
+  permitAuth_town: 'Town outside Yerevan',
+  permitAuth_village: 'Village community (e.g. Jrvezh)',
   system: 'Structural system',
   sys_frame: 'RC frame + infill',
   sys_monolith: 'Full monolith (RC walls)',

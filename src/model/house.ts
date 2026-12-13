@@ -79,6 +79,11 @@ export interface HouseParams {
   diyWorks: DiyWork[] // работы своими руками — без оплаты работы
   currency: Currency
   region: RegionKey
+  // Who issues the building permit, which sets its local duty. Unset means the
+  // region's own: Yerevan in Yerevan, a town elsewhere. A plot just outside
+  // Yerevan (Bagrevand in Jrvezh, Kotayk) keeps Yerevan's climate but pays the
+  // village rate.
+  permitAuthority?: 'yerevan' | 'town' | 'village'
   vatIncluded: boolean
   // advanced
   concreteGrade: string // catalog key of the structural concrete grade
@@ -444,6 +449,9 @@ export const DEFAULT_HOUSE: HouseParams = {
   windowAreaTotal: 109.75,
   vitrageShare: 0.394, // 43.26 of 109.75 m²
   tripleGlazing: true,
+  // The plot is in Bagrevand, the part of it in Jrvezh village (Kotayk), so
+  // the village's permit duty applies; climate and seismic zone stay Yerevan's.
+  permitAuthority: 'village',
 }
 
 // Share of the footprint the top storey covers, kept within what a plan can
