@@ -1,12 +1,12 @@
 {
   "base": "AMD",
-  "currentDate": "2026-12-23",
-  "fetchedAt": "2026-12-23T15:56:52Z",
+  "currentDate": "2026-12-24",
+  "fetchedAt": "2026-12-24T15:52:00Z",
   "source": "https://api.cba.am/exchangerates.asmx",
   "rates": {
-    "USD": 357.69,
-    "EUR": 382.16,
-    "RUB": 4.3257,
-    "GEL": 138.32
+    "USD": 357.19,
+    "EUR": 381.62,
+    "RUB": 4.3327,
+    "GEL": 138.15
   }
 }
