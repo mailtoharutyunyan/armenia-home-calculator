@@ -1,7 +1,7 @@
 {
   "base": "AMD",
   "currentDate": "2026-12-30",
-  "fetchedAt": "2026-12-30T19:08:50Z",
+  "fetchedAt": "2026-12-31T16:39:42Z",
   "source": "https://api.cba.am/exchangerates.asmx",
   "rates": {
     "USD": 356.99,
